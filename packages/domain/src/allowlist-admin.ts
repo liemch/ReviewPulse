@@ -15,7 +15,44 @@ export type ProjectAllowlistRow = {
   gitlabInstanceId: string;
   gitlabProjectId: string;
   pathWithNamespace: string | null;
+  aiEnabled: boolean;
+  knowledgeGitlabProjectId: string | null;
+  knowledgePathWithNamespace: string | null;
 };
+
+const PROJECT_SELECT = {
+  id: true,
+  gitlabInstanceId: true,
+  gitlabProjectId: true,
+  pathWithNamespace: true,
+  aiEnabled: true,
+  knowledgeGitlabProjectId: true,
+  knowledgePathWithNamespace: true,
+} as const;
+
+function normalizeOptionalPath(value: string | null | undefined): string | null {
+  const trimmed = value?.trim() ?? "";
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function toProjectRow(row: {
+  id: string;
+  gitlabInstanceId: string;
+  gitlabProjectId: string;
+  pathWithNamespace: string | null;
+  aiEnabled: boolean;
+  knowledgeGitlabProjectId: string | null;
+  knowledgePathWithNamespace: string | null;
+}): ProjectAllowlistRow {
+  return {
+    ...row,
+    pathWithNamespace: normalizeOptionalPath(row.pathWithNamespace),
+    knowledgeGitlabProjectId: normalizeOptionalPath(row.knowledgeGitlabProjectId),
+    knowledgePathWithNamespace: normalizeOptionalPath(
+      row.knowledgePathWithNamespace,
+    ),
+  };
+}
 
 export class AllowlistAdminService {
   constructor(private readonly prisma: PrismaClient) {}
@@ -87,22 +124,11 @@ export class AllowlistAdminService {
     const rows = await this.prisma.reviewPulseProjectAllowlist.findMany({
       ...(instanceId ? { where: { gitlabInstanceId: instanceId } } : {}),
       orderBy: { createdAt: "asc" },
-      select: {
-        id: true,
-        gitlabInstanceId: true,
-        gitlabProjectId: true,
-        pathWithNamespace: true,
-      },
+      select: PROJECT_SELECT,
     });
     // Rows added before paths were normalized can hold "", which reads as a
     // present-but-empty label at every render site.
-    return rows.map((row) => ({
-      ...row,
-      pathWithNamespace:
-        (row.pathWithNamespace?.trim().length ?? 0) > 0
-          ? row.pathWithNamespace
-          : null,
-    }));
+    return rows.map(toProjectRow);
   }
 
   async addProject(input: {
@@ -116,21 +142,129 @@ export class AllowlistAdminService {
     }
     // An HTML form always submits the optional path field, so an omitted path
     // arrives as "" and would otherwise be stored as a displayable value.
-    const pathWithNamespace = input.pathWithNamespace?.trim() ?? "";
-    return await this.prisma.reviewPulseProjectAllowlist.create({
+    const pathWithNamespace = normalizeOptionalPath(input.pathWithNamespace);
+    const row = await this.prisma.reviewPulseProjectAllowlist.create({
       data: {
         gitlabInstanceId: input.gitlabInstanceId,
         gitlabProjectId,
-        pathWithNamespace:
-          pathWithNamespace.length > 0 ? pathWithNamespace : null,
+        pathWithNamespace,
+      },
+      select: PROJECT_SELECT,
+    });
+    return toProjectRow(row);
+  }
+
+  async setProjectAiEnabled(
+    allowlistId: string,
+    aiEnabled: boolean,
+  ): Promise<ProjectAllowlistRow | null> {
+    try {
+      const row = await this.prisma.reviewPulseProjectAllowlist.update({
+        where: { id: allowlistId },
+        data: { aiEnabled },
+        select: PROJECT_SELECT,
+      });
+      return toProjectRow(row);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Link a code project allowlist row to a KB GitLab project on the same instance.
+   * Pass null/empty to clear (AI falls back to the code project itself).
+   * The KB project is added to the allowlist when missing, so ReviewPulse only
+   * ever reads projects an admin explicitly named.
+   */
+  async setProjectKnowledgeSource(
+    allowlistId: string,
+    knowledgeGitlabProjectId: string | null,
+  ): Promise<{ row: ProjectAllowlistRow; knowledgeProjectAllowlisted: boolean }> {
+    const code = await this.prisma.reviewPulseProjectAllowlist.findUnique({
+      where: { id: allowlistId },
+      select: { id: true, gitlabInstanceId: true, gitlabProjectId: true },
+    });
+    if (!code) {
+      throw new Error("project_allowlist_not_found");
+    }
+
+    const raw = knowledgeGitlabProjectId?.trim() ?? "";
+    if (raw.length === 0) {
+      const cleared = await this.prisma.reviewPulseProjectAllowlist.update({
+        where: { id: allowlistId },
+        data: {
+          knowledgeGitlabProjectId: null,
+          knowledgePathWithNamespace: null,
+        },
+        select: PROJECT_SELECT,
+      });
+      return { row: toProjectRow(cleared), knowledgeProjectAllowlisted: false };
+    }
+
+    if (!/^\d+$/.test(raw)) {
+      throw new Error("knowledge_gitlab_project_id must be numeric");
+    }
+    if (raw === code.gitlabProjectId) {
+      throw new Error("knowledge_project_same_as_code");
+    }
+
+    let kb = await this.prisma.reviewPulseProjectAllowlist.findUnique({
+      where: {
+        gitlabInstanceId_gitlabProjectId: {
+          gitlabInstanceId: code.gitlabInstanceId,
+          gitlabProjectId: raw,
+        },
       },
       select: {
-        id: true,
-        gitlabInstanceId: true,
         gitlabProjectId: true,
         pathWithNamespace: true,
       },
     });
+    let added = false;
+    if (!kb) {
+      kb = await this.prisma.reviewPulseProjectAllowlist.create({
+        data: {
+          gitlabInstanceId: code.gitlabInstanceId,
+          gitlabProjectId: raw,
+        },
+        select: {
+          gitlabProjectId: true,
+          pathWithNamespace: true,
+        },
+      });
+      added = true;
+    }
+
+    const updated = await this.prisma.reviewPulseProjectAllowlist.update({
+      where: { id: allowlistId },
+      data: {
+        knowledgeGitlabProjectId: kb.gitlabProjectId,
+        knowledgePathWithNamespace: normalizeOptionalPath(kb.pathWithNamespace),
+      },
+      select: PROJECT_SELECT,
+    });
+    return { row: toProjectRow(updated), knowledgeProjectAllowlisted: added };
+  }
+
+  /**
+   * Resolve which GitLab project id to index/retrieve knowledge from.
+   * Falls back to the code project when unset or allowlist row missing.
+   */
+  async resolveKnowledgeProjectId(
+    gitlabInstanceId: string,
+    codeGitlabProjectId: string,
+  ): Promise<string> {
+    const row = await this.prisma.reviewPulseProjectAllowlist.findUnique({
+      where: {
+        gitlabInstanceId_gitlabProjectId: {
+          gitlabInstanceId,
+          gitlabProjectId: codeGitlabProjectId,
+        },
+      },
+      select: { knowledgeGitlabProjectId: true },
+    });
+    const linked = normalizeOptionalPath(row?.knowledgeGitlabProjectId);
+    return linked ?? codeGitlabProjectId;
   }
 
   async removeProject(allowlistId: string): Promise<void> {
@@ -147,6 +281,17 @@ export class AllowlistAdminService {
       gitlabProjectId: row.gitlabProjectId,
     };
     await this.prisma.$transaction(async (tx) => {
+      // Clear inbound KB links that pointed at this project.
+      await tx.reviewPulseProjectAllowlist.updateMany({
+        where: {
+          gitlabInstanceId: row.gitlabInstanceId,
+          knowledgeGitlabProjectId: row.gitlabProjectId,
+        },
+        data: {
+          knowledgeGitlabProjectId: null,
+          knowledgePathWithNamespace: null,
+        },
+      });
       await tx.membershipCache.deleteMany({ where: project });
       await tx.userProjectEnable.deleteMany({ where: project });
       await tx.syncJob.updateMany({

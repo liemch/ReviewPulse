@@ -50,10 +50,24 @@ describe("wp3/wp4 security surface", () => {
       "app/api/auth/login/route.ts",
       "app/api/auth/logout/route.ts",
       "app/api/auth/sessions/revoke-all/route.ts",
+      "app/api/merge-requests/ai/run/route.ts",
+      "app/api/merge-requests/ai/finding-feedback/route.ts",
     ]) {
       const source = readFileSync(join(WEB_SRC, rel), "utf8");
       assert.match(source, /assertCsrf/);
       assert.match(source, /assertOrigin/);
+    }
+  });
+
+  it("M3 AI routes never call GitLab write client", () => {
+    for (const rel of [
+      "app/api/merge-requests/ai/run/route.ts",
+      "app/api/merge-requests/ai/finding-feedback/route.ts",
+      "server/services.ts",
+    ]) {
+      const source = readFileSync(join(WEB_SRC, rel), "utf8");
+      assert.equal(source.includes("createGitLabWriteClient"), false, rel);
+      assert.equal(source.includes("createMergeRequestNote"), false, rel);
     }
   });
 

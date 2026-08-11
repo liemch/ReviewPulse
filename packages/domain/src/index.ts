@@ -140,6 +140,72 @@ export {
   type MrMutationRef,
   type MrMutationResult,
 } from "./mr-mutations.js";
+export {
+  AiReviewService,
+  buildRawNormalizedResult,
+  type AiFindingFeedbackResult,
+  type AiReviewAuditWriter,
+  type AiReviewRunResult,
+} from "./ai-review/service.js";
+export {
+  AI_PROMPT_VERSION,
+  type AiFindingFeedbackState,
+  type AiFindingView,
+  type AiReviewPanelView,
+  type AiReviewRef,
+  type AiReviewRunView,
+} from "./ai-review/types.js";
+export {
+  containsSecretLikeValue,
+  filterDiffFiles,
+  redactSecretContent,
+  sanitizeFindingText,
+  shouldExcludePath,
+} from "./ai-review/filter.js";
+export { chunkFilteredDiffs } from "./ai-review/chunk.js";
+export {
+  dedupeFindings,
+  fingerprintFinding,
+} from "./ai-review/fingerprint.js";
+export {
+  buildDiffLineMap,
+  filterValidLineFindings,
+} from "./ai-review/line-validate.js";
+export {
+  validateProviderFinding,
+  validateProviderFindings,
+} from "./ai-review/schema.js";
+export {
+  applyVerificationVerdicts,
+  buildVerificationSystemPrompt,
+  buildVerificationUserPrompt,
+  isActionableRejection,
+  MAX_VERIFIED_FINDINGS,
+  VERIFICATION_REJECT_CODES,
+} from "./ai-review/verify.js";
+export { buildSystemPrompt, buildUserPrompt } from "./ai-review/prompt.js";
+export { buildReviewSkillGuidance } from "./ai-review/review-skill.js";
+export {
+  buildReviewGuidance,
+  prioritizeDiffFiles,
+  prioritizeChunks,
+  SECURITY_KEYWORDS,
+} from "./ai-review/review-guidance.js";
+export {
+  chunkMarkdownByHeading,
+  classifyKnowledgeType,
+  isKnowledgeCandidatePath,
+} from "./ai-review/knowledge-source.js";
+export {
+  buildSearchTerms,
+  ProjectKnowledgeRetriever,
+  scoreKnowledgeChunkForTests,
+} from "./ai-review/knowledge-retriever.js";
+export {
+  KNOWLEDGE_INDEX_VERSION,
+  ProjectKnowledgeIndexer,
+  type KnowledgeIndexResult,
+} from "./ai-review/knowledge-indexer.js";
 
 export function createDefaultSealer(
   env: Record<string, string | undefined> = process.env,

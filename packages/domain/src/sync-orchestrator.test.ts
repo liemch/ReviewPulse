@@ -55,7 +55,13 @@ function projectRef(): GitLabProjectRef {
 }
 
 function branch(name: string): GitLabBranchRef {
-  return { name, merged: false, protected: false, default: name === "main" };
+  return {
+    name,
+    merged: false,
+    protected: false,
+    default: name === "main",
+    commitId: `sha-${name}`,
+  };
 }
 
 function commit(

@@ -16,6 +16,8 @@ import type {
   GitLabMergeRequestDiff,
   GitLabPipelineSummary,
   GitLabProjectRef,
+  GitLabRepositoryFile,
+  GitLabTreeEntry,
   GitLabUser,
 } from "./types.js";
 
@@ -97,11 +99,17 @@ export function mapProject(value: unknown): GitLabProjectRef {
 
 export function mapBranch(value: unknown): GitLabBranchRef {
   const source = asObject(value, "branch");
+  const commit = source["commit"];
+  let commitId: string | null = null;
+  if (typeof commit === "object" && commit !== null && !Array.isArray(commit)) {
+    commitId = optionalString(commit as Json, "id");
+  }
   return {
     name: requireString(source, "name", "branch"),
     merged: optionalBool(source, "merged"),
     protected: optionalBool(source, "protected"),
     default: optionalBool(source, "default"),
+    commitId,
   };
 }
 
@@ -280,5 +288,37 @@ export function mapPipelineSummary(value: unknown): GitLabPipelineSummary {
     sha: optionalString(source, "sha"),
     webUrl: optionalString(source, "web_url"),
     updatedAt: optionalString(source, "updated_at"),
+  };
+}
+
+export function mapTreeEntry(value: unknown): GitLabTreeEntry {
+  const source = asObject(value, "tree_entry");
+  return {
+    id: optionalString(source, "id"),
+    name: requireString(source, "name", "tree_entry"),
+    type: requireString(source, "type", "tree_entry"),
+    path: requireString(source, "path", "tree_entry"),
+    mode: optionalString(source, "mode"),
+  };
+}
+
+export function mapRepositoryFile(value: unknown): GitLabRepositoryFile {
+  const source = asObject(value, "repository_file");
+  const encoding = requireString(source, "encoding", "repository_file");
+  const rawContent = requireString(source, "content", "repository_file");
+  let content = rawContent;
+  if (encoding === "base64") {
+    content = Buffer.from(rawContent, "base64").toString("utf8");
+  }
+  const size = source["size"];
+  return {
+    filePath: requireString(source, "file_path", "repository_file"),
+    content,
+    encoding,
+    ref: optionalString(source, "ref"),
+    blobId: optionalString(source, "blob_id"),
+    commitId: optionalString(source, "commit_id"),
+    lastCommitId: optionalString(source, "last_commit_id"),
+    size: typeof size === "number" ? size : null,
   };
 }

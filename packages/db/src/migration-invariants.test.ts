@@ -133,3 +133,74 @@ describe("WP3/WP4 auth settings migration invariants", () => {
     );
   });
 });
+
+describe("M3 AI review knowledge migration invariants", () => {
+  const sql = readFileSync(
+    join(migrationsDir, "20260810000000_m3_ai_review_knowledge/migration.sql"),
+    "utf8",
+  );
+
+  it("adds ai_enabled kill-switch and AI tables", () => {
+    assert.match(sql, /ADD COLUMN "ai_enabled" BOOLEAN NOT NULL DEFAULT false/);
+    assert.match(sql, /CREATE TABLE "ai_review_runs"/);
+    assert.match(sql, /CREATE TABLE "ai_findings"/);
+    assert.match(sql, /CREATE TABLE "project_knowledge_chunks"/);
+  });
+
+  it("is additive and stores no plaintext secrets or API keys", () => {
+    assert.equal(/\bDROP\b/i.test(sql), false);
+    assert.equal(/\bTRUNCATE\b/i.test(sql), false);
+    assert.equal(/\bDELETE FROM\b/i.test(sql), false);
+    assert.equal(
+      /AI_API_KEY|nvidia|glpat-|TOKEN_ENCRYPTION_KEY|SESSION_SECRET|BEGIN PRIVATE/i.test(
+        sql,
+      ),
+      false,
+    );
+  });
+});
+
+describe("M3 KB project link migration invariants", () => {
+  const sql = readFileSync(
+    join(migrationsDir, "20260811000000_m3_kb_project_link/migration.sql"),
+    "utf8",
+  );
+
+  it("adds nullable knowledge project link columns", () => {
+    assert.match(sql, /knowledge_gitlab_project_id/);
+    assert.match(sql, /knowledge_path_with_namespace/);
+  });
+
+  it("is additive and stores no plaintext secrets", () => {
+    assert.equal(/\bDROP\b/i.test(sql), false);
+    assert.equal(/\bTRUNCATE\b/i.test(sql), false);
+    assert.equal(/\bDELETE FROM\b/i.test(sql), false);
+    assert.equal(
+      /AI_API_KEY|nvidia|glpat-|TOKEN_ENCRYPTION_KEY|SESSION_SECRET|BEGIN PRIVATE/i.test(
+        sql,
+      ),
+      false,
+    );
+  });
+});
+
+describe("M3 raw normalized result migration invariants", () => {
+  const sql = readFileSync(
+    join(
+      migrationsDir,
+      "20260811140000_m3_run_raw_normalized_result/migration.sql",
+    ),
+    "utf8",
+  );
+
+  it("adds nullable JSONB column on ai_review_runs", () => {
+    assert.match(sql, /raw_normalized_result/);
+    assert.match(sql, /JSONB/);
+  });
+
+  it("is additive", () => {
+    assert.equal(/\bDROP\b/i.test(sql), false);
+    assert.equal(/\bTRUNCATE\b/i.test(sql), false);
+    assert.equal(/\bDELETE FROM\b/i.test(sql), false);
+  });
+});

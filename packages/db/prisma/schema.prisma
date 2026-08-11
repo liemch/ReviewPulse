@@ -68,6 +68,26 @@ enum KpiRuleStatus {
   inactive
 }
 
+enum AiReviewRunStatus {
+  queued
+  running
+  succeeded
+  failed
+  stale
+}
+
+enum AiFindingUserState {
+  open
+  accepted
+  dismissed
+  false_positive
+}
+
+enum AiKnowledgeType {
+  authoritative
+  repository_context
+}
+
 model GitLabInstanceAllowlist {
   id                String   @id @default(cuid())
   baseUrlNormalized String   @unique @map("base_url_normalized")
@@ -102,6 +122,7 @@ model User {
   membershipCaches MembershipCache[]
   auditEvents      AuditEvent[]        @relation("AuditActor")
   metricSnapshots  MetricSnapshot[]
+  aiReviewRuns     AiReviewRun[]
 
   @@map("users")
 }
@@ -194,11 +215,16 @@ model Session {
 }
 
 model ReviewPulseProjectAllowlist {
-  id                String   @id @default(cuid())
-  gitlabInstanceId  String   @map("gitlab_instance_id")
-  gitlabProjectId   String   @map("gitlab_project_id")
-  pathWithNamespace String?  @map("path_with_namespace")
-  createdAt         DateTime @default(now()) @map("created_at")
+  id                         String   @id @default(cuid())
+  gitlabInstanceId           String   @map("gitlab_instance_id")
+  gitlabProjectId            String   @map("gitlab_project_id")
+  pathWithNamespace          String?  @map("path_with_namespace")
+  /// Per-project AI kill-switch. Default false (security-safe).
+  aiEnabled                  Boolean  @default(false) @map("ai_enabled")
+  /// Optional linked KB GitLab project (same instance). Null = use this project.
+  knowledgeGitlabProjectId   String?  @map("knowledge_gitlab_project_id")
+  knowledgePathWithNamespace String?  @map("knowledge_path_with_namespace")
+  createdAt                  DateTime @default(now()) @map("created_at")
 
   instance GitLabInstanceAllowlist @relation(fields: [gitlabInstanceId], references: [id], onDelete: Cascade)
 
@@ -373,4 +399,81 @@ model MetricSnapshot {
 
   @@index([userId, metricKey, windowStart])
   @@map("metric_snapshots")
+}
+
+model AiReviewRun {
+  id                  String            @id @default(cuid())
+  actorUserId         String            @map("actor_user_id")
+  gitlabInstanceId    String            @map("gitlab_instance_id")
+  gitlabProjectId     String            @map("gitlab_project_id")
+  mrIid               Int               @map("mr_iid")
+  reviewedHeadSha     String            @map("reviewed_head_sha")
+  provider            String
+  model               String
+  promptVersion       String            @map("prompt_version")
+  status              AiReviewRunStatus @default(queued)
+  startedAt           DateTime?         @map("started_at")
+  completedAt         DateTime?         @map("completed_at")
+  latencyMs           Int?              @map("latency_ms")
+  chunkCount          Int               @default(0) @map("chunk_count")
+  findingCount        Int               @default(0) @map("finding_count")
+  knowledgeChunkCount Int               @default(0) @map("knowledge_chunk_count")
+  /// KB doc paths sent to the model in this run (paths only, no content).
+  knowledgeSources    String[]          @map("knowledge_sources")
+  /// Sanitized provider result summary (FR-A10). Never includes prompts or API keys.
+  rawNormalizedResult Json?             @map("raw_normalized_result")
+  warningSafe         String?           @map("warning_safe")
+  errorCategorySafe   String?           @map("error_category_safe")
+  createdAt           DateTime          @default(now()) @map("created_at")
+
+  actor    User        @relation(fields: [actorUserId], references: [id], onDelete: Cascade)
+  findings AiFinding[]
+
+  @@index([gitlabInstanceId, gitlabProjectId, mrIid, createdAt])
+  @@map("ai_review_runs")
+}
+
+model AiFinding {
+  id               String             @id @default(cuid())
+  runId            String             @map("run_id")
+  severity         String
+  category         String
+  file             String
+  lineStart        Int                @map("line_start")
+  lineEnd          Int                @map("line_end")
+  evidence         String
+  explanation      String
+  suggestion       String
+  confidence       Float
+  fingerprint      String
+  userState        AiFindingUserState @default(open) @map("user_state")
+  grounded         Boolean            @default(false)
+  knowledgeSource  String?            @map("knowledge_source")
+  knowledgeTitle   String?            @map("knowledge_title")
+  groundingSummary String?            @map("grounding_summary")
+  createdAt        DateTime           @default(now()) @map("created_at")
+  updatedAt        DateTime           @updatedAt @map("updated_at")
+
+  run AiReviewRun @relation(fields: [runId], references: [id], onDelete: Cascade)
+
+  @@unique([runId, fingerprint])
+  @@index([runId, userState])
+  @@map("ai_findings")
+}
+
+model ProjectKnowledgeChunk {
+  id               String          @id @default(cuid())
+  gitlabInstanceId String          @map("gitlab_instance_id")
+  gitlabProjectId  String          @map("gitlab_project_id")
+  sourcePath       String          @map("source_path")
+  title            String
+  knowledgeType    AiKnowledgeType @map("knowledge_type")
+  content          String
+  contentHash      String          @map("content_hash")
+  revisionSha      String          @map("revision_sha")
+  indexedAt        DateTime        @default(now()) @map("indexed_at")
+
+  @@unique([gitlabInstanceId, gitlabProjectId, sourcePath, contentHash])
+  @@index([gitlabInstanceId, gitlabProjectId, revisionSha])
+  @@map("project_knowledge_chunks")
 }

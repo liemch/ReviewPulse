@@ -130,6 +130,7 @@ describe("SyncOrchestrator persistence (PostgreSQL)", () => {
               merged: false,
               protected: true,
               default: true,
+              commitId: `sha_${suffix}`,
             },
           ],
           nextPage: null,

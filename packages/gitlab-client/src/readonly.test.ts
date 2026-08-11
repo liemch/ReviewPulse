@@ -145,10 +145,12 @@ describe("read-only guarantee — public surface", () => {
       .sort();
 
     assert.deepEqual(methods, [
+      "getBranch",
       "getCurrentUser",
       "getMergeRequest",
       "getMergeRequestApprovals",
       "getProject",
+      "getRepositoryFile",
       "listAccessibleProjects",
       "listBranches",
       "listCommits",
@@ -156,6 +158,7 @@ describe("read-only guarantee — public surface", () => {
       "listMergeRequestPipelines",
       "listMergeRequests",
       "listProjectMergeRequests",
+      "listRepositoryTree",
     ]);
   });
 

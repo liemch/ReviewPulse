@@ -225,6 +225,7 @@ describe("listBranches", () => {
       merged: false,
       protected: true,
       default: true,
+      commitId: null,
     });
   });
 });

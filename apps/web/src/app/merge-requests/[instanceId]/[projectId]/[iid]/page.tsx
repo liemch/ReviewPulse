@@ -11,6 +11,7 @@ import { Card, CardBody, CardHead } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, TextArea } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page-header";
+import { aiFindingStateLabel, aiWarningLabel } from "@/lib/labels";
 import { requireUser } from "@/server/http";
 import { getServices } from "@/server/services";
 
@@ -40,6 +41,20 @@ function flashMessage(code: string | undefined): string | null {
       return "Nội dung không hợp lệ.";
     case "fail":
       return "Thao tác thất bại. Không giả định đã thành công.";
+    case "ai_review_ok":
+      return "AI Review đã hoàn tất (draft findings — chưa đăng GitLab).";
+    case "ai_disabled":
+      return "AI Review đang tắt cho dự án này. Admin cần bật ai_enabled.";
+    case "ai_mr_not_open":
+      return "Chỉ chạy AI Review cho Merge Request đang mở (chờ merge).";
+    case "ai_provider_failed":
+      return "AI provider thất bại. MR workspace vẫn dùng được; không có side effect GitLab.";
+    case "ai_review_fail":
+      return "Không chạy được AI Review.";
+    case "ai_feedback_ok":
+      return "Đã cập nhật trạng thái finding trong ReviewPulse.";
+    case "ai_feedback_fail":
+      return "Không cập nhật được finding.";
     default:
       return null;
   }
@@ -80,6 +95,17 @@ export default async function MergeRequestDetailPage({
   if ("kind" in detail) {
     redirect("/merge-requests?error=not_found");
   }
+
+  const panel = await services.aiReview.getPanel(
+    user.id,
+    {
+      gitlabInstanceId: routeParams.instanceId,
+      gitlabProjectId: routeParams.projectId,
+      iid,
+    },
+    detail.reviewedHeadSha,
+  );
+  const aiPanel = "kind" in panel ? null : panel;
 
   const query = searchParams ? await searchParams : {};
   const flash = flashMessage(query.flash);
@@ -289,6 +315,244 @@ export default async function MergeRequestDetailPage({
         />
         <CardBody>
           <DiffViewer files={diffFiles} />
+        </CardBody>
+      </Card>
+
+      <Card>
+        <CardHead
+          title="AI Review"
+          description="Draft findings — không đăng GitLab, không approve/merge"
+        />
+        <CardBody>
+          {aiPanel === null ? (
+            <p className="rp-muted">Không tải được AI Review.</p>
+          ) : (
+            <>
+              <ul className="rp-plain-list">
+                <li>
+                  KB nguồn:{" "}
+                  <strong>
+                    {aiPanel.knowledgeProjectPath ?? aiPanel.knowledgeProjectId}
+                  </strong>{" "}
+                  (#{aiPanel.knowledgeProjectId}) ·{" "}
+                  {aiPanel.knowledgeLinked
+                    ? "repo KB riêng"
+                    : "docs của chính repo code"}{" "}
+                  · {aiPanel.knowledgeChunksAvailable} chunk đã index
+                </li>
+                <li>
+                  Trạng thái:{" "}
+                  <strong>
+                    {aiPanel.latestRun === null
+                      ? "Chưa chạy"
+                      : aiPanel.latestRun.stale ||
+                          aiPanel.latestRun.status === "stale"
+                        ? "Stale"
+                        : aiPanel.latestRun.status === "running"
+                          ? "Đang phân tích"
+                          : aiPanel.latestRun.status === "succeeded"
+                            ? "Hoàn tất"
+                            : aiPanel.latestRun.status === "failed"
+                              ? "Thất bại"
+                              : aiPanel.latestRun.status}
+                  </strong>
+                </li>
+                {aiPanel.latestRun ? (
+                  <>
+                    <li>
+                      Provider/model: {aiPanel.latestRun.provider}/
+                      {aiPanel.latestRun.model}
+                    </li>
+                    <li>
+                      Reviewed SHA:{" "}
+                      <code>{aiPanel.latestRun.reviewedHeadSha.slice(0, 12)}</code>
+                    </li>
+                    <li>
+                      Findings: {aiPanel.latestRun.findingCount} · Bám KB:{" "}
+                      {aiPanel.latestRun.groundedFindingCount} · Knowledge dùng
+                      trong lần chạy: {aiPanel.latestRun.knowledgeChunkCount}
+                      {aiPanel.latestRun.latencyMs !== null
+                        ? ` · ${aiPanel.latestRun.latencyMs}ms`
+                        : ""}
+                    </li>
+                    {aiPanel.latestRun.knowledgeSources.length > 0 ? (
+                      <li>
+                        Tài liệu KB đã đưa vào prompt:
+                        <ul className="rp-plain-list">
+                          {aiPanel.latestRun.knowledgeSources.map((source) => (
+                            <li key={source}>
+                              <code>{source}</code>
+                            </li>
+                          ))}
+                        </ul>
+                      </li>
+                    ) : null}
+                    {aiPanel.latestRun.errorCategorySafe ? (
+                      <li>
+                        Lỗi an toàn: {aiPanel.latestRun.errorCategorySafe}
+                      </li>
+                    ) : null}
+                    {aiPanel.latestRun.warningSafe ? (
+                      <li>
+                        Cảnh báo: {aiWarningLabel(aiPanel.latestRun.warningSafe)}
+                      </li>
+                    ) : null}
+                  </>
+                ) : null}
+              </ul>
+
+              {aiPanel.latestRun &&
+              (aiPanel.latestRun.stale ||
+                aiPanel.latestRun.status === "stale") ? (
+                <Alert tone="warning">
+                  Bản AI Review này đã stale — head SHA của MR đã đổi sau lần
+                  chạy. Findings bên dưới chỉ mang tính tham khảo; hãy chạy lại
+                  AI Review trên SHA hiện tại trước khi hành động.
+                </Alert>
+              ) : null}
+
+              {!aiPanel.aiEnabled ? (
+                <Alert tone="info">
+                  AI Review đang tắt cho dự án này. Admin bật tại Allowlist
+                  (cột AI Review).
+                </Alert>
+              ) : !canMutate ? (
+                <Alert tone="info">
+                  Merge Request đã {detail.mr.state === "merged"
+                    ? "merge"
+                    : "đóng"}{" "}
+                  — chỉ chạy AI Review cho MR đang chờ merge.
+                </Alert>
+              ) : (
+                <form
+                  method="post"
+                  action="/api/merge-requests/ai/run"
+                  className="rp-stack"
+                >
+                  <input type="hidden" name="csrf" value={csrf} />
+                  <input
+                    type="hidden"
+                    name="gitlabInstanceId"
+                    value={detail.gitlabInstanceId}
+                  />
+                  <input
+                    type="hidden"
+                    name="gitlabProjectId"
+                    value={detail.gitlabProjectId}
+                  />
+                  <input
+                    type="hidden"
+                    name="iid"
+                    value={String(detail.mr.iid)}
+                  />
+                  <Button type="submit" variant="primary">
+                    {aiPanel.latestRun &&
+                    (aiPanel.latestRun.stale ||
+                      aiPanel.latestRun.status === "stale")
+                      ? "Chạy lại AI Review"
+                      : "Chạy AI Review"}
+                  </Button>
+                </form>
+              )}
+
+              {aiPanel.latestRun && aiPanel.latestRun.findings.length > 0 ? (
+                <div className="rp-stack" style={{ marginTop: 16 }}>
+                  {aiPanel.latestRun.findings.map((finding) => {
+                    const isStale =
+                      aiPanel.latestRun!.stale ||
+                      aiPanel.latestRun!.status === "stale";
+                    return (
+                    <div key={finding.id} className="rp-ai-finding">
+                      <div className="rp-inline-actions">
+                        <Badge>{finding.severity}</Badge>
+                        <Badge>{finding.category}</Badge>
+                        <Badge>{aiFindingStateLabel(finding.userState)}</Badge>
+                        <span className="rp-muted">
+                          {finding.file}:{finding.lineStart}
+                          {finding.lineEnd !== finding.lineStart
+                            ? `-${finding.lineEnd}`
+                            : ""}
+                        </span>
+                      </div>
+                      <p>
+                        <strong>Evidence:</strong>{" "}
+                        <code className="rp-ai-evidence">{finding.evidence}</code>
+                      </p>
+                      <p>
+                        <strong>Giải thích:</strong> {finding.explanation}
+                      </p>
+                      <p>
+                        <strong>Gợi ý:</strong> {finding.suggestion}
+                      </p>
+                      <p className="rp-muted">
+                        Confidence: {finding.confidence.toFixed(2)}
+                          {finding.grounded
+                            ? ` · Theo KB: ${finding.knowledgeSource ?? "—"} (${finding.knowledgeTitle ?? "—"})`
+                            : " · Không dựa trên KB"}
+                      </p>
+                      {isStale ? (
+                        <p className="rp-muted">
+                          Feedback tạm khóa vì bản review đã stale — chạy lại
+                          trước.
+                        </p>
+                      ) : (
+                      <div className="rp-inline-actions">
+                        {(
+                          [
+                            ["accepted", "Chấp nhận"],
+                            ["dismissed", "Bỏ qua"],
+                            ["false_positive", "False Positive"],
+                          ] as const
+                        ).map(([state, label]) => (
+                          <form
+                            key={state}
+                            method="post"
+                            action="/api/merge-requests/ai/finding-feedback"
+                          >
+                            <input type="hidden" name="csrf" value={csrf} />
+                            <input
+                              type="hidden"
+                              name="gitlabInstanceId"
+                              value={detail.gitlabInstanceId}
+                            />
+                            <input
+                              type="hidden"
+                              name="gitlabProjectId"
+                              value={detail.gitlabProjectId}
+                            />
+                            <input
+                              type="hidden"
+                              name="iid"
+                              value={String(detail.mr.iid)}
+                            />
+                            <input
+                              type="hidden"
+                              name="findingId"
+                              value={finding.id}
+                            />
+                            <input type="hidden" name="state" value={state} />
+                            <Button
+                              type="submit"
+                              size="sm"
+                              variant={
+                                finding.userState === state
+                                  ? "primary"
+                                  : "ghost"
+                              }
+                            >
+                              {label}
+                            </Button>
+                          </form>
+                        ))}
+                      </div>
+                      )}
+                    </div>
+                    );
+                  })}
+                </div>
+              ) : null}
+            </>
+          )}
         </CardBody>
       </Card>
 

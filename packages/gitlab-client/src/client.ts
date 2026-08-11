@@ -26,6 +26,8 @@ import {
   mapMergeRequestDiff,
   mapPipelineSummary,
   mapProject,
+  mapRepositoryFile,
+  mapTreeEntry,
   mapUser,
 } from "./mappers.js";
 import {
@@ -48,11 +50,14 @@ import type {
   GitLabMergeRequestDiff,
   GitLabPipelineSummary,
   GitLabProjectRef,
+  GitLabRepositoryFile,
+  GitLabTreeEntry,
   GitLabUser,
   ListCommitsQuery,
   ListMergeRequestsQuery,
   ListOptions,
   ListProjectMergeRequestsQuery,
+  ListRepositoryTreeQuery,
 } from "./types.js";
 import {
   buildApiUrl,
@@ -76,6 +81,12 @@ export interface GitLabReadClient {
     projectId: number | string,
     options?: ListOptions,
   ): Promise<Page<GitLabBranchRef>>;
+
+  getBranch(
+    projectId: number | string,
+    branchName: string,
+    options?: { signal?: AbortSignal },
+  ): Promise<GitLabBranchRef>;
 
   listCommits(
     projectId: number | string,
@@ -119,6 +130,18 @@ export interface GitLabReadClient {
     iid: number,
     options?: ListOptions,
   ): Promise<Page<GitLabPipelineSummary>>;
+
+  listRepositoryTree(
+    projectId: number | string,
+    query?: ListRepositoryTreeQuery,
+    options?: { signal?: AbortSignal },
+  ): Promise<Page<GitLabTreeEntry>>;
+
+  getRepositoryFile(
+    projectId: number | string,
+    filePath: string,
+    options?: { ref?: string; signal?: AbortSignal },
+  ): Promise<GitLabRepositoryFile>;
 
   readonly limits: ClientLimits;
 }
@@ -250,6 +273,17 @@ export function createGitLabReadClient(
         options?.signal,
       );
       return toPage(response, cursor, mapBranch, "branches");
+    },
+
+    async getBranch(projectId, branchName, options): Promise<GitLabBranchRef> {
+      const encoded = encodeURIComponent(branchName);
+      const response = await get(
+        `/api/v4/projects/${encodeProjectId(projectId)}/repository/branches/${encoded}`,
+        {},
+        "project",
+        options?.signal,
+      );
+      return mapBranch(response.json);
     },
 
     async listCommits(projectId, query, options): Promise<Page<GitLabCommit>> {
@@ -388,6 +422,46 @@ export function createGitLabReadClient(
         options?.signal,
       );
       return toPage(response, cursor, mapPipelineSummary, "pipelines");
+    },
+
+    async listRepositoryTree(
+      projectId,
+      query = {},
+      options,
+    ): Promise<Page<GitLabTreeEntry>> {
+      const cursor: GitLabPageCursor = {
+        page: query.page?.page ?? 1,
+        perPage: query.page?.perPage ?? limits.perPage,
+      };
+      const response = await get(
+        `/api/v4/projects/${encodeProjectId(projectId)}/repository/tree`,
+        {
+          ...(query.path === undefined ? {} : { path: query.path }),
+          ...(query.ref === undefined ? {} : { ref: query.ref }),
+          recursive: query.recursive === true,
+          ...pageQuery(query.page),
+        },
+        "project",
+        options?.signal,
+      );
+      return toPage(response, cursor, mapTreeEntry, "repository_tree");
+    },
+
+    async getRepositoryFile(
+      projectId,
+      filePath,
+      options,
+    ): Promise<GitLabRepositoryFile> {
+      const encodedPath = encodeURIComponent(filePath).replace(/%2F/g, "%2F");
+      const response = await get(
+        `/api/v4/projects/${encodeProjectId(projectId)}/repository/files/${encodedPath}`,
+        {
+          ...(options?.ref === undefined ? {} : { ref: options.ref }),
+        },
+        "project",
+        options?.signal,
+      );
+      return mapRepositoryFile(response.json);
     },
   };
 }

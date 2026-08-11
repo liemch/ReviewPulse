@@ -958,6 +958,24 @@ code {
   margin-top: var(--rp-space-4);
 }
 
+.rp-ai-finding {
+  border: 1px solid var(--rp-border);
+  border-radius: var(--rp-radius-sm);
+  padding: var(--rp-space-3);
+  background: var(--rp-surface-muted);
+}
+
+.rp-ai-finding > p {
+  margin: var(--rp-space-2) 0;
+}
+
+.rp-ai-evidence {
+  display: inline;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.9em;
+}
+
 .rp-textarea {
   min-height: 96px;
   resize: vertical;

@@ -23,6 +23,7 @@
     "typescript": "^5.9.2"
   },
   "dependencies": {
+    "@reviewpulse/ai-provider": "^0.0.0",
     "@reviewpulse/credentials": "^0.0.0",
     "@reviewpulse/crypto": "^0.0.0",
     "@reviewpulse/db": "^0.0.0",
