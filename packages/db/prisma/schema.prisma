@@ -215,16 +215,16 @@ model Session {
 }
 
 model ReviewPulseProjectAllowlist {
-  id                String   @id @default(cuid())
-  gitlabInstanceId  String   @map("gitlab_instance_id")
-  gitlabProjectId   String   @map("gitlab_project_id")
-  pathWithNamespace String?  @map("path_with_namespace")
+  id                         String   @id @default(cuid())
+  gitlabInstanceId           String   @map("gitlab_instance_id")
+  gitlabProjectId            String   @map("gitlab_project_id")
+  pathWithNamespace          String?  @map("path_with_namespace")
   /// Per-project AI kill-switch. Default false (security-safe).
-  aiEnabled         Boolean  @default(false) @map("ai_enabled")
+  aiEnabled                  Boolean  @default(false) @map("ai_enabled")
   /// Optional linked KB GitLab project (same instance). Null = use this project.
   knowledgeGitlabProjectId   String?  @map("knowledge_gitlab_project_id")
   knowledgePathWithNamespace String?  @map("knowledge_path_with_namespace")
-  createdAt         DateTime @default(now()) @map("created_at")
+  createdAt                  DateTime @default(now()) @map("created_at")
 
   instance GitLabInstanceAllowlist @relation(fields: [gitlabInstanceId], references: [id], onDelete: Cascade)
 
