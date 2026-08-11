@@ -290,6 +290,50 @@ export function validateRuntimeEnv(
     }
   }
 
+  // AI provider — default mock; nvidia requires base URL / model / key.
+  const aiProvider = (env.AI_PROVIDER?.trim() || "mock").toLowerCase();
+  if (aiProvider !== "mock" && aiProvider !== "nvidia") {
+    issues.push({
+      key: "AI_PROVIDER",
+      message: "must be mock or nvidia when set",
+    });
+  } else if (aiProvider === "nvidia") {
+    if (!(env.AI_BASE_URL?.trim())) {
+      issues.push({
+        key: "AI_BASE_URL",
+        message: "required when AI_PROVIDER=nvidia",
+      });
+    }
+    if (!(env.AI_MODEL?.trim())) {
+      issues.push({
+        key: "AI_MODEL",
+        message: "required when AI_PROVIDER=nvidia",
+      });
+    }
+    if (!(env.AI_API_KEY?.trim())) {
+      issues.push({
+        key: "AI_API_KEY",
+        message: "required when AI_PROVIDER=nvidia",
+      });
+    }
+  }
+  for (const key of [
+    "AI_TIMEOUT_MS",
+    "AI_MAX_INPUT_BYTES",
+    "AI_KB_MAX_CHUNKS",
+    "AI_KB_MAX_CHARS",
+    "AI_KB_PER_CHUNK_CHARS",
+  ] as const) {
+    const raw = env[key]?.trim() ?? "";
+    if (raw.length === 0) {
+      continue;
+    }
+    const parsed = Number(raw);
+    if (!Number.isSafeInteger(parsed) || parsed <= 0) {
+      issues.push({ key, message: "must be a positive integer when set" });
+    }
+  }
+
   return { ok: issues.length === 0, issues, warnings };
 }
 

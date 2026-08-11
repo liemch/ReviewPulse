@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@reviewpulse/app-auth": "^0.0.0",
+    "@reviewpulse/ai-provider": "^0.0.0",
     "@reviewpulse/credentials": "^0.0.0",
     "@reviewpulse/crypto": "^0.0.0",
     "@reviewpulse/db": "*",

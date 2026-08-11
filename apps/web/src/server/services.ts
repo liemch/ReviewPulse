@@ -1,4 +1,4 @@
-/** Shared server wiring for AppAuth + GitLab settings + allowlists. */
+/** Shared server wiring for AppAuth + GitLab settings + allowlists + AI review. */
 
 import {
   AuditWriter,
@@ -9,8 +9,13 @@ import {
   UserAdminService,
   type SessionPolicy,
 } from "@reviewpulse/app-auth";
+import {
+  createAiReviewProvider,
+  loadAiProviderConfig,
+} from "@reviewpulse/ai-provider";
 import { prisma } from "@reviewpulse/db";
 import {
+  AiReviewService,
   AllowlistAdminService,
   createDefaultCredentialProvider,
   DashboardQueryService,
@@ -35,6 +40,7 @@ export type AppServices = {
   emails: EmailAliasService;
   mrWorkspace: MrWorkspaceService;
   mrMutations: MrMutationService;
+  aiReview: AiReviewService;
 };
 
 let cached: AppServices | null = null;
@@ -70,6 +76,16 @@ export function getServices(
     credentials,
     audit,
   );
+  const aiConfig = loadAiProviderConfig(env);
+  const aiProvider = createAiReviewProvider(env, aiConfig);
+  const aiReview = new AiReviewService(
+    prisma,
+    projects,
+    credentials,
+    aiProvider,
+    aiConfig,
+    audit,
+  );
 
   cached = {
     policy,
@@ -85,6 +101,7 @@ export function getServices(
     emails,
     mrWorkspace,
     mrMutations,
+    aiReview,
   };
   return cached;
 }

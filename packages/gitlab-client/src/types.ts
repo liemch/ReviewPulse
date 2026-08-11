@@ -31,6 +31,8 @@ export type GitLabBranchRef = {
   readonly merged: boolean;
   readonly protected: boolean;
   readonly default: boolean;
+  /** Tip commit SHA when GitLab returns it on the branch payload. */
+  readonly commitId: string | null;
 };
 
 export type GitLabCommit = {
@@ -133,4 +135,31 @@ export type ListProjectMergeRequestsQuery = {
 export type ListOptions = {
   readonly page?: GitLabPageCursor;
   readonly signal?: AbortSignal;
+};
+
+/** Repository tree entry (knowledge indexing). */
+export type GitLabTreeEntry = {
+  readonly id: string | null;
+  readonly name: string;
+  readonly type: "tree" | "blob" | "commit" | string;
+  readonly path: string;
+  readonly mode: string | null;
+};
+
+export type GitLabRepositoryFile = {
+  readonly filePath: string;
+  readonly content: string;
+  readonly encoding: string;
+  readonly ref: string | null;
+  readonly blobId: string | null;
+  readonly commitId: string | null;
+  readonly lastCommitId: string | null;
+  readonly size: number | null;
+};
+
+export type ListRepositoryTreeQuery = {
+  readonly path?: string;
+  readonly ref?: string;
+  readonly recursive?: boolean;
+  readonly page?: GitLabPageCursor;
 };

@@ -28,7 +28,13 @@ export type AuditAction =
   | "email_alias_removed"
   | "mr_comment"
   | "mr_approve"
-  | "mr_merge";
+  | "mr_merge"
+  | "ai_review_requested"
+  | "ai_finding_feedback"
+  | "project_ai_enabled"
+  | "project_ai_disabled"
+  | "project_knowledge_linked"
+  | "project_knowledge_cleared";
 
 const FORBIDDEN_META_KEYS = new Set([
   "password",
@@ -45,6 +51,12 @@ const FORBIDDEN_META_KEYS = new Set([
   "diff",
   "fulldiff",
   "requestbody",
+  "prompt",
+  "userprompt",
+  "systemprompt",
+  "knowledgecontent",
+  "apikey",
+  "aiapikey",
 ]);
 
 export class AuditWriter {

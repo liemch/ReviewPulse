@@ -96,11 +96,14 @@ export type {
   GitLabMergeRequestState,
   GitLabPipelineSummary,
   GitLabProjectRef,
+  GitLabRepositoryFile,
+  GitLabTreeEntry,
   GitLabUser,
   ListCommitsQuery,
   ListMergeRequestsQuery,
   ListOptions,
   ListProjectMergeRequestsQuery,
+  ListRepositoryTreeQuery,
 } from "./types.js";
 export {
   buildApiUrl,

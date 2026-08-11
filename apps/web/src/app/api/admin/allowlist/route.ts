@@ -105,6 +105,74 @@ export async function POST(request: Request): Promise<NextResponse> {
       return formRedirect(request, REDIRECT);
     }
 
+    if (action === "set_project_ai") {
+      const id = form.get("id") ?? "";
+      const aiEnabled = form.get("aiEnabled") === "1";
+      const row = await services.allowlist.setProjectAiEnabled(id, aiEnabled);
+      if (row) {
+        await services.audit.write(
+          aiEnabled ? "project_ai_enabled" : "project_ai_disabled",
+          user.id,
+          { projectAllowlistId: id },
+        );
+      }
+      if (json) {
+        return NextResponse.json({ ok: true, project: row });
+      }
+      return formRedirect(request, REDIRECT);
+    }
+
+    if (action === "set_project_knowledge") {
+      const id = form.get("id") ?? "";
+      const knowledgeGitlabProjectId =
+        form.get("knowledgeGitlabProjectId")?.trim() || null;
+      try {
+        const { row, knowledgeProjectAllowlisted } =
+          await services.allowlist.setProjectKnowledgeSource(
+            id,
+            knowledgeGitlabProjectId,
+          );
+        if (knowledgeProjectAllowlisted) {
+          await services.audit.write("allowlist_project_added", user.id, {
+            gitlabProjectId: row.knowledgeGitlabProjectId ?? undefined,
+            reason: "knowledge_source",
+          });
+        }
+        await services.audit.write(
+          knowledgeGitlabProjectId
+            ? "project_knowledge_linked"
+            : "project_knowledge_cleared",
+          user.id,
+          {
+            projectAllowlistId: id,
+            knowledgeGitlabProjectId:
+              row.knowledgeGitlabProjectId ?? undefined,
+          },
+        );
+        if (json) {
+          return NextResponse.json({ ok: true, project: row });
+        }
+        return formRedirect(request, REDIRECT);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "1";
+        const code =
+          message === "knowledge_gitlab_project_id must be numeric"
+            ? "knowledge_id_invalid"
+            : message === "knowledge_project_same_as_code"
+              ? "knowledge_same_as_code"
+              : message === "project_allowlist_not_found"
+                ? "project_not_found"
+                : "1";
+        if (json) {
+          return NextResponse.json(
+            { error: { message, code } },
+            { status: 400 },
+          );
+        }
+        return formRedirect(request, REDIRECT, { error: code });
+      }
+    }
+
     if (json) {
       return NextResponse.json({ error: { message: "Unknown action" } }, { status: 400 });
     }

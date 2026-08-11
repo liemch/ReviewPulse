@@ -24,7 +24,13 @@ import { getServices } from "@/server/services";
 export const runtime = "nodejs";
 
 const INSTANCE_COLUMNS = ["GitLab URL", "Nhãn", "Phạm vi mạng", "Hành động"];
-const PROJECT_COLUMNS = ["Dự án", "GitLab instance", "Hành động"];
+const PROJECT_COLUMNS = [
+  "Dự án",
+  "GitLab instance",
+  "AI Review",
+  "KB repo",
+  "Hành động",
+];
 
 export default async function AdminAllowlistPage({
   searchParams,
@@ -181,6 +187,93 @@ export default async function AdminAllowlistPage({
                   <td className="rp-mono">
                     {instanceById.get(project.gitlabInstanceId) ??
                       project.gitlabInstanceId}
+                  </td>
+                  <td>
+                    <form method="post" action="/api/admin/allowlist">
+                      <input type="hidden" name="csrf" value={csrf} />
+                      <input
+                        type="hidden"
+                        name="action"
+                        value="set_project_ai"
+                      />
+                      <input type="hidden" name="id" value={project.id} />
+                      <input
+                        type="hidden"
+                        name="aiEnabled"
+                        value={project.aiEnabled ? "0" : "1"}
+                      />
+                      <Button
+                        type="submit"
+                        variant={project.aiEnabled ? "primary" : "ghost"}
+                        size="sm"
+                      >
+                        {project.aiEnabled ? "Tắt" : "Bật"}
+                      </Button>
+                    </form>
+                  </td>
+                  <td>
+                    <div className="rp-table-sub" style={{ marginBottom: 8 }}>
+                      {project.knowledgeGitlabProjectId
+                        ? `${project.knowledgePathWithNamespace ?? "KB"} (#${project.knowledgeGitlabProjectId})`
+                        : "Mặc định: chính repo này"}
+                    </div>
+                    <div
+                      style={{
+                        display: "flex",
+                        gap: 8,
+                        flexWrap: "wrap",
+                        alignItems: "center",
+                      }}
+                    >
+                      <form
+                        method="post"
+                        action="/api/admin/allowlist"
+                        style={{
+                          display: "flex",
+                          gap: 8,
+                          flexWrap: "wrap",
+                          alignItems: "center",
+                        }}
+                      >
+                        <input type="hidden" name="csrf" value={csrf} />
+                        <input
+                          type="hidden"
+                          name="action"
+                          value="set_project_knowledge"
+                        />
+                        <input type="hidden" name="id" value={project.id} />
+                        <TextInput
+                          id={`kb-project-${project.id}`}
+                          name="knowledgeGitlabProjectId"
+                          placeholder="KB project id"
+                          defaultValue={project.knowledgeGitlabProjectId ?? ""}
+                          aria-label={`KB project id cho ${project.pathWithNamespace ?? project.gitlabProjectId}`}
+                          style={{ width: 140 }}
+                        />
+                        <Button type="submit" variant="ghost" size="sm">
+                          Lưu
+                        </Button>
+                      </form>
+                      {project.knowledgeGitlabProjectId ? (
+                        <form method="post" action="/api/admin/allowlist">
+                          <input type="hidden" name="csrf" value={csrf} />
+                          <input
+                            type="hidden"
+                            name="action"
+                            value="set_project_knowledge"
+                          />
+                          <input type="hidden" name="id" value={project.id} />
+                          <input
+                            type="hidden"
+                            name="knowledgeGitlabProjectId"
+                            value=""
+                          />
+                          <Button type="submit" variant="ghost" size="sm">
+                            Xóa KB
+                          </Button>
+                        </form>
+                      ) : null}
+                    </div>
                   </td>
                   <td>
                     <ConfirmDialog
